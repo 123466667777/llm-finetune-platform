@@ -1,0 +1,88 @@
+# ═══════════════════════════════════════════════════════════════
+# Llama-3-8B LoRA 微调配置文件
+# 适用场景：单卡 A100 (40/80GB) 或 RTX 4090 (24GB)
+# ═══════════════════════════════════════════════════════════════
+
+model:
+  name: "meta-llama/Meta-Llama-3-8B"
+  trust_remote_code: false
+  use_flash_attention: true
+  torch_dtype: "bfloat16"  # bfloat16 / float16 / float32
+
+training:
+  output_dir: "./output/llama3-lora"
+  num_epochs: 3
+  per_device_batch_size: 4
+  gradient_accumulation_steps: 4
+  # 有效 batch size = 4 * 4 = 16
+  learning_rate: 2.0e-4
+  weight_decay: 0.01
+  warmup_ratio: 0.03
+  warmup_steps: null  # null 则使用 warmup_ratio
+  max_steps: -1       # -1 表示按 epoch 训练
+  max_seq_length: 2048
+  save_steps: 500
+  save_total_limit: 3
+  eval_steps: 500
+  logging_steps: 10
+  fp16: false
+  bf16: true
+  gradient_checkpointing: true
+  ddp_find_unused_parameters: false
+  dataloader_num_workers: 4
+  remove_unused_columns: false
+
+  # DeepSpeed ZeRO 配置（多卡训练时启用）
+  deepspeed: null  # 或指定 DeepSpeed 配置文件路径
+
+lora:
+  enabled: true
+  r: 16              # LoRA rank
+  alpha: 32          # LoRA alpha (通常 2*r)
+  dropout: 0.05      # LoRA dropout
+  target_modules:
+    - "q_proj"
+    - "v_proj"
+    - "k_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"
+  modules_to_save:   # 除 LoRA 外全量训练的模块
+    - "lm_head"
+    - "embed_tokens"
+
+qlora:
+  enabled: false     # QLoRA（4-bit量化）
+  bits: 4
+  double_quant: true
+  quant_type: "nf4"  # nf4 / fp4
+  # 当 QLoRA 启用时，trainable 参数量进一步减小
+  # 7B 模型约需 6-8GB 显存
+
+dpo:
+  enabled: false     # DPO 训练模式
+  beta: 0.1          # DPO β 参数
+  max_prompt_length: 512
+  max_length: 1024
+
+dataset:
+  train_file: "./data/processed/train.jsonl"
+  eval_file: "./data/processed/eval.jsonl"
+  format: "chatml"   # chatml / alpaca / sharegpt
+  # chatml: {"messages": [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]}
+  # alpaca: {"instruction": "...", "input": "...", "output": "..."}
+  # sharegpt: {"conversations": [{"from": "human", "value": "..."}, {"from": "gpt", "value": "..."}]}
+
+  max_samples: null  # null = 使用全部数据，数字 = 限制样本数（用于快速测试）
+
+# ── 实验追踪 ──
+tracking:
+  mlflow:
+    enabled: true
+    experiment_name: "llama3-lora-finetune"
+    tracking_uri: "./mlruns"
+  wandb:
+    enabled: false
+    project: "llm-finetune"
+    entity: null
